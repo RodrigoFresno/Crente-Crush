@@ -1,0 +1,1 @@
+{"background_color": "#79c400", "display": "standalone", "icons": [{"sizes": "512x512", "src": "icon.svg", "type": "image/svg+xml"}, {"sizes": "180x180", "src": "icon.svg", "type": "image/svg+xml"}], "name": "Crente Crush", "orientation": "portrait", "short_name": "Crente Crush", "start_url": ".", "theme_color": "#79c400"}
