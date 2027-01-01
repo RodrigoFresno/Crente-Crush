@@ -591,74 +591,87 @@ function drawCredits(){
   drawImg('credits',0,OY-30);
   if(S.buggy)drawSeq('buggy',Math.min(S.frame,117),0,OY-30);
 }
-const STAGE_POS=[[157,582],[295,582],[434,582],[369,511],[211,511],[191,426],[295,426],[400,426],[295,330]];
+/* Mapa na geometria EXATA do SWF (v15): palco original 640x960,
+   mapaSession em (20,23.4), mapa char1085 em +(293.1,462.8) escala
+   1.3101044. Na tela alta, escala uniforme k=min(H/960,1.18) ancorada
+   embaixo (fogo na borda inferior, caixa do total e numeros inteiros,
+   ceu estendido em cima sem distorcer nada). Posicoes abaixo sao
+   coords do palco original. */
+const STAGE_POS=[[136,621],[289,617],[457,605],[369,509],[202,493],[183,389],[309,381],[429,335],[297,258]];
 let mapaPin={level:1,x:0,y:0,walk:0,from:null,t:0};
 function mapTransform(){
-  const sc=Math.max(1.45,(H-70)/843.2); // fundo+chamas ate a borda inferior
-  const ox=-(148.5+17)*sc-(605*sc-640)/2,oy=70-(222.8+58)*sc;
-  return {sc,ox,oy};
+  const k=Math.min(H/960,1.18),xoff=(W-640*k)/2,yoff=H-960*k;
+  return {k,xoff,yoff};
 }
-const mapXY=(x,y)=>{const{sc,ox,oy}=mapTransform();return[ox+(x+148.5)*sc+35,oy+(y+222.8)*sc]};
+const mapXY=(x,y)=>{const{k,xoff,yoff}=mapTransform();return[xoff+x*k,yoff+y*k]};
 function drawMapa(){
-  const{sc,ox,oy}=mapTransform();
+  const{k,xoff,yoff}=mapTransform();
   const sky=ctx.createLinearGradient(0,0,0,300*2);
   sky.addColorStop(0,'#19b5fe');sky.addColorStop(1,'#59d2ff');
   ctx.fillStyle=sky;ctx.fillRect(0,0,W*2,320*2);
   const grd=ctx.createLinearGradient(0,320*2,0,H*2);
   grd.addColorStop(0,'#6b4a12');grd.addColorStop(.75,'#2a0d02');grd.addColorStop(1,'#120202');
   ctx.fillStyle=grd;ctx.fillRect(0,320*2,W*2,(H-320)*2);
-  drawRaw('mapa-bg',ox,oy,933*sc,1124*sc);
-  // base escura ate a borda inferior (sem faixa marrom solta)
-  const bg2=ctx.createLinearGradient(0,(H-320)*2,0,H*2);
-  bg2.addColorStop(0,'rgba(18,2,2,0)');bg2.addColorStop(1,'rgba(18,2,2,.92)');
-  ctx.fillStyle=bg2;ctx.fillRect(0,(H-320)*2,W*2,320*2);
+  // fundo char1085 (sem as chamas assadas): local -461.6,-709 933x1124,
+  // origem no palco (313.1,486.2) escala 1.3101044, depois k
+  const MS=1.3101044;
+  drawRaw('mapa-bg',xoff+k*(313.1-MS*461.6),yoff+k*(486.2-MS*709),933*MS*k,1124*MS*k);
+  // ceu estendido ate o topo espelhando a propria arte (sem emenda/faixa):
+  // a forma do ceu comeca no palco y=-79; acima dela, reflexo dela mesma
+  const seamY=yoff-79*k,bgIm=IMG['mapa-bg'];
+  if(seamY>0&&bgIm){ // estica a faixa do ceu da propria arte ate o topo
+    const bx=xoff+k*(313.1-MS*461.6),by=yoff+k*(486.2-MS*709),bw=933*MS*k,bh=1124*MS*k;
+    const sx=-bx/bw*bgIm.width,sy=(seamY-by)/bh*bgIm.height;
+    ctx.drawImage(bgIm,sx,sy-6,W/bw*bgIm.width,12,0,0,W*2,(seamY+2)*2)}
   STAGE_POS.forEach(([x,y],i)=>{
-    const[mx,my]=mapXY(x,y);
-    // numero na escala original acompanhando o zoom do mapa (centro mantido)
-    const ns=1.107,ne=M.numbers;
-    const ncx=mx-27.5,ncy=my-27.8;
-    // fase trancada como no original (levelMarkers: numbers.alpha=0.2),
-    // sem circulo escuro inventado por cima
+    const[mx,my]=mapXY(x-3.9,y+0.7); // numbers em (-3.9,0.7) no marcador
+    // fase trancada como no original (levelMarkers: numbers.alpha=0.2)
     const locked=!S.allUnlocked&&i+1>S.unlockedLevel;
-    drawSeq('numbers',i,ncx-ne.w*ns/2-ne.x*ns,ncy-ne.h*ns/2-ne.y*ns,ns,locked?.2:1,[0,0]);
+    drawSeq('numbers',i,mx,my,k,locked?.2:1,[0,0]);
   });
-  const[tx,ty]=mapXY(110,655),[tx2,ty2]=mapXY(480,720);
-  ctx.save();ctx.fillStyle='#fff';
-  ctx.beginPath();ctx.roundRect(tx*2,ty*2,(tx2-tx)*2,(ty2-ty)*2,14);ctx.fill();
-  ctx.fillStyle='#111';ctx.textAlign='center';ctx.font='900 54px ArialBlackCC,Arial';
-  ctx.fillText(fmt(S.totalDonation),320*2,(ty+50)*2);ctx.restore();
-  // chamas animadas originais (char1068, 12 frames a 30fps, 4 poses x 3):
-  // 3 instancias dentro do mapa (char1085) nas matrizes exatas do SWF,
-  // sobre o fundo sem as chamas assadas
-  const FLAME_MAT=[
-    [.72265625,.18719482,-.18719482,.72265625,-244.25,162.5],
-    [-.68577576,.17765808,.17765808,.68577576,223.1,166.1],
-    [1.1263275,-.1434021,.056396484,.4429779,89.55,254.65]];
-  for(const m of FLAME_MAT){
-    drawSeqMat('flames',screenT%12,
-      [sc*m[0],sc*m[1],sc*m[2],sc*m[3],ox+sc*(461.6+m[4]),oy+sc*(709+m[5])+78]); // chamas ancoradas na borda inferior
+  // total arrecadado: granaTxt original "R$"+total, fonte 36 local
+  // (47 no palco), centrado na caixa assada (palco x72..527 y706..778)
+  const[tcx,tby]=mapXY(299.5,762);
+  ctx.save();ctx.fillStyle='#111';ctx.textAlign='center';
+  ctx.font='900 '+Math.round(94*k)+'px ArialBlackCC,Arial';
+  ctx.fillText('R$'+fmt(S.totalDonation),tcx*2,tby*2);ctx.restore();
+  /* Fogo: as 4 instancias dentro do mapa (char1085) nas matrizes exatas
+     do SWF, na ordem de profundidade original (19,21,23,25):
+     1068 esquerda, 1068 direita espelhada, 1084 centro-esquerda
+     achatada (faltava ate a v14: era o buraco no meio), 1068
+     centro-direita achatada. Sem deslocamento extra: a base das
+     chamas cai na borda inferior e elas cobrem a parte de baixo da
+     caixa do total, como no original. */
+  const FLAMES=[
+    ['flames', [.72265625,.18719482,-.18719482,.72265625,-244.25,162.5]],
+    ['flames', [-.68577576,.17765808,.17765808,.68577576,223.1,166.1]],
+    ['flames2',[.9999,-.0045,.0018,.3933,-115.65,251.5]],
+    ['flames', [1.1263275,-.1434021,.056396484,.4429779,89.55,254.65]]];
+  for(const[name,m]of FLAMES){
+    drawSeqMat(name,screenT%12,
+      [k*MS*m[0],k*MS*m[1],k*MS*m[2],k*MS*m[3],
+       xoff+k*(313.1+MS*m[4]),yoff+k*(486.2+MS*m[5])]);
   }
   // crentezinho (playerPin) animado como no original (mapaSession 299f):
   // unlockStages entra em gotoAndPlay(fase*30-29): fase 1 cresce 30f
   // (escala .16->1); fase >1 anda so o ultimo trecho (30f, "walk"
   // coreano f9-15 / oculos f8-14) ate a fase atual e para em "stand"
-  // (stand e estatico no original, frames identicos)
   const cur=Math.min(9,Math.max(1,mapaPin.level));
   const t=mapaPin.t;
-  let px,py,ps=1.107,walking=false,flipStage=cur;
+  let px,py,ps=k,walking=false,flipStage=cur;
   if(t<30&&cur===1){
     [px,py]=STAGE_POS[0];flipStage=1;
     ps*=0.1636+0.8364*Math.min(1,t/29);
   }else if(t<30){
-    const k=t/30;
+    const kk=t/30;
     const[a,b]=[STAGE_POS[cur-2],STAGE_POS[cur-1]];
-    px=a[0]+(b[0]-a[0])*k;py=a[1]+(b[1]-a[1])*k;
+    px=a[0]+(b[0]-a[0])*kk;py=a[1]+(b[1]-a[1])*kk;
     walking=true;
   }else{
     [px,py]=STAGE_POS[cur-1];
   }
   const[cx,cy]=mapXY(px,py);
-  const pinX=cx+2,pinY=cy+24;
+  const pinX=cx+2*k,pinY=cy+24*k;
   const flip=[4,5,6,9].includes(flipStage),sgn=flip?-1:1;
   const cf=walking?8+(t%7):0,of=walking?7+(t%7):0;
   drawSeq('coreano',cf,pinX+sgn*22.5*ps,pinY-47*ps,ps,1,[0,0],flip);
@@ -666,7 +679,7 @@ function drawMapa(){
   ctx.save();ctx.fillStyle='#ffb300';ctx.strokeStyle='#7a2d00';ctx.lineWidth=7;
   ctx.font='900 52px ArialBlackCC,Arial';ctx.textAlign='left';
   ctx.strokeText('Menu',24*2,116*2);ctx.fillText('Menu',24*2,116*2);ctx.restore();
-  const[vx,vy]=mapXY(426,0);drawImg('video-btn',vx-461,vy,.9);
+  drawRaw('video-btn',W-168,58,150,111);
 }
 function drawGallery(){
   drawFundo(320,H/2,1.35);
@@ -840,12 +853,16 @@ function activateSpecial(type){
   // tipo3: som pastorespecial no f3 do filho combo (original)
 }
 function checkMedals(){
-  const d=S.totalDonation;
-  if(d>=180000&&!store.get('boothModeActivate',false)){store.set('boothModeActivate',true);medalAlert('booth')}
-  if(d>=250000&&!store.get('candyModeActivate',false)){store.set('candyModeActivate',true);medalAlert('candy')}
-  if(d>=350000&&!store.get('makingoff',false)){store.set('makingoff',true);medalAlert('making')}
-  if(d>=500000&&!store.get('comming',false)){store.set('comming',true);medalAlert('comming')}
-  store.set('totalDonation',S.totalDonation);
+  /* original (gameStage.checkMedal/moneyFall/movingCoin): totalDonation
+     so e gravado no SharedObject quando uma medalha desbloqueia, ao
+     limpar a fase ou no game over. Credito por pedra/moeda/nota e em
+     memoria durante a fase; fechar no meio nao salva (v15). */
+  const d=S.totalDonation;let unlocked=false;
+  if(d>=180000&&!store.get('boothModeActivate',false)){store.set('boothModeActivate',true);medalAlert('booth');unlocked=true}
+  if(d>=250000&&!store.get('candyModeActivate',false)){store.set('candyModeActivate',true);medalAlert('candy');unlocked=true}
+  if(d>=350000&&!store.get('makingoff',false)){store.set('makingoff',true);medalAlert('making');unlocked=true}
+  if(d>=500000&&!store.get('comming',false)){store.set('comming',true);medalAlert('comming');unlocked=true}
+  if(unlocked)store.set('totalDonation',S.totalDonation);
 }
 function levelClear(){
   if(G.over)return;G.over=true;stopBgm();
@@ -1000,13 +1017,9 @@ function drawGame(){
   for(const m of G.moneyFalls)drawSeq('moneyfall',(m.frame+m.t)%93,m.x,m.y,1,1,[0,0]);
   for(const cn of G.coins)drawSeq('movingcoin',cn.t%11,cn.x,cn.y,.7,1,[0,0]);
   if(G.gordo>=0)drawSeq('caigordo',Math.min(18,G.gordo),0,H-1024);
-  // moeda do dinheiro menor, cabendo ao lado da caixinha (pedido dele):
-  // cobre a moeda assada com o proprio fundo e redesenha a mesma arte a 82%
-  if(baseIm){
-    ctx.save();ctx.beginPath();ctx.rect(0,58*2,80*2,116*2);ctx.clip();
-    drawFundo(320,H/2,1.4);ctx.restore();
-    ctx.drawImage(baseIm,2,10,162,190,5*2,69*2,66*2,77*2);
-  }
+  // moeda+notas do MONEY: arte original assada no gameplay.webp
+  // (coin char797 80x80 em 7.45,0.95 + notas 788/791/794 atras),
+  // tamanho/proporcao originais, sem encolher nem recortar (v15)
   // HUD textos nas caixas brancas originais (dentro das amarelas, sem vazar)
   ctx.save();ctx.fillStyle='#fff';
   ctx.beginPath();ctx.roundRect(85*2,98*2,148*2,59*2,14);ctx.fill();
@@ -1279,7 +1292,7 @@ function handleTap(p){
     case 'mapa':{
       if(inRect(p,{x:10,y:60,w:190,h:80})){playFx('deselect');goto('home');return}
       for(let i=0;i<9;i++){const[x,y]=STAGE_POS[i];const[mx,my]=mapXY(x,y);
-        if(Math.hypot(p.x-mx,p.y-my)<62){
+        if(Math.hypot(p.x-mx,p.y-my)<88){
           if(!S.allUnlocked&&i+1>S.unlockedLevel){playFx('deselect');return}
           mapaPin.level=i+1;stopFogo();startLevel(i+1);return}}
       break}
