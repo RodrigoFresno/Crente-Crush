@@ -1,4 +1,4 @@
-const CACHE = 'crente-crush-v11';
+const CACHE = 'crente-crush-v12';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys =>

@@ -211,14 +211,45 @@ const fogoLoop=new Audio(assetURL('sounds/fogo.mp3'));fogoLoop.loop=true;fogoLoo
 const OPENING=['f2f','intromc','intro','intropastor'];
 for(const k of OPENING){const a=new Audio(assetURL('sounds/'+FX[k]+'.mp3'));a.preload='auto';fxNative[k]=a}
 function logAudio(name,via){audioLog.push(name);audioEvents.push({name,via,t:Math.round(performance.now()),ctx:actx?actx.state:'none'})}
+/* abertura: UM dono audivel por clipe, decidido no 1o clipe e travado.
+   Cada clipe e reivindicado uma unica vez (openingClaimed): gatilho
+   repetido (toque que pula + tick, gestos multiplos) nao re-dispara.
+   O unlock nativo usa muted=true, NUNCA volume=0: o iOS ignora volume
+   de <audio> e o "unlock silencioso" tocava audivel por cima do f2f,
+   e intro/intropastor tocavam de novo depois via WebAudio (v11). */
+let openingOwner=null;const openingClaimed=new Set();
+const unlockGen=new WeakMap();
+function bumpUnlockGen(a){const g=(unlockGen.get(a)||0)+1;unlockGen.set(a,g);return g}
 function stopFx(name){
   const src=fxSrc[name];
   if(src){try{src.onended=null;src.stop()}catch(e){}delete fxSrc[name]}
-  const n=fxNative[name];if(n&&!n.paused){n.pause();try{n.currentTime=0}catch(e){}}
+  const n=fxNative[name];
+  if(n){bumpUnlockGen(n);if(!n.paused){n.pause();try{n.currentTime=0}catch(e){}}}
 }
 function stopAllFx(){Object.keys(fxSrc).forEach(stopFx);OPENING.forEach(k=>stopFx(k));stopFogo()}
 function startFx(name){
-  /* WebAudio so quando o contexto esta rodando de verdade; senao, abertura vai pelo elemento nativo liberado no gesto */
+  if(OPENING.includes(name)){
+    if(!openingOwner)
+      openingOwner=(actx&&actx.state==='running'&&fxBuf[name])?'webaudio':'native';
+    if(openingOwner==='webaudio'){
+      if(!(actx&&actx.state==='running'&&fxBuf[name])){fxPending[name]=true;return false}
+      stopFx(name);
+      const src=actx.createBufferSource();src.buffer=fxBuf[name];
+      const g=actx.createGain();g.gain.value=FX_GAIN[name]||1;
+      src.connect(g);g.connect(fxGain);fxSrc[name]=src;
+      src.onended=()=>{if(fxSrc[name]===src)delete fxSrc[name]};
+      src.start();logAudio(name,'webaudio');return true;
+    }
+    const n=fxNative[name];
+    if(n&&audioUnlocked){
+      stopFx(name);n.muted=false;n.volume=Math.min(1,FX_GAIN[name]||1);
+      try{n.currentTime=0}catch(e){}
+      const pr=n.play();
+      if(pr&&pr.catch)pr.catch(()=>{fxPending[name]=true});
+      logAudio(name,'native');return true;
+    }
+    fxPending[name]=true;return false;
+  }
   if(actx&&actx.state==='running'&&fxBuf[name]){
     stopFx(name);
     const src=actx.createBufferSource();src.buffer=fxBuf[name];
@@ -263,10 +294,18 @@ function ensureCtx(){
 }
 function unlockNativeEl(a,vol){
   if(!a)return;
-  const v=a.volume;a.volume=0;
+  /* muted=true e o unico silencio que o iOS respeita em <audio>;
+     volume=0 e ignorado e o unlock tocava audivel (bug v11).
+     A geracao impede o done() atrasado de pausar/resetar um play
+     real que comecou depois (ex.: toque pulando a intro). */
+  const gen=bumpUnlockGen(a),v=a.volume;
+  a.muted=true;
   const pr=a.play();
-  const done=()=>{a.pause();try{a.currentTime=0}catch(e){}a.volume=vol!==undefined?vol:v};
-  if(pr&&pr.then)pr.then(done).catch(()=>{a.volume=vol!==undefined?vol:v});else done();
+  const done=()=>{if(unlockGen.get(a)!==gen)return;
+    a.pause();try{a.currentTime=0}catch(e){}
+    a.muted=false;a.volume=vol!==undefined?vol:v};
+  if(pr&&pr.then)pr.then(done).catch(()=>{if(unlockGen.get(a)===gen){
+    a.muted=false;a.volume=vol!==undefined?vol:v}});else done();
 }
 function maybeStartIntro(){
   if(!introPending||S.screen!=='intro'||S.introStarted)return;
@@ -314,8 +353,12 @@ function playCoinTick(){
   src.start();logAudio('coin','webaudio-tick');
 }
 function playFx(name,force){
-  if(!audioUnlocked){fxPending[name]=true;return}
   if(!S.fx&&!force&&name!=='dingle')return;
+  if(OPENING.includes(name)){
+    if(openingClaimed.has(name))return; /* abertura: cada clipe, uma vez */
+    openingClaimed.add(name);
+  }
+  if(!audioUnlocked){fxPending[name]=true;return}
   if(name==='coin'){playCoinTick();return}
   if(name==='cash'){
     const now=performance.now();if(now-(playFx.lastCash||0)<1600)return;playFx.lastCash=now}
@@ -336,6 +379,7 @@ document.addEventListener('visibilitychange',()=>{
 function audioState(){return{unlocked:audioUnlocked,ready:audioReady,ctx:actx?actx.state:'none',
   ctxTime:actx?+actx.currentTime.toFixed(2):0,buffers:Object.keys(fxBuf),
   pending:Object.keys(fxPending),events:audioEvents,
+  openingOwner,openingClaimed:[...openingClaimed],
   native:Object.fromEntries(OPENING.map(k=>[k,{paused:fxNative[k].paused,ready:fxNative[k].readyState,t:+fxNative[k].currentTime.toFixed(2)}]))}}
 
 /* ---------- fundo hipnose ---------- */
