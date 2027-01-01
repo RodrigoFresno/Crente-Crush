@@ -31,6 +31,7 @@ canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 <script src="assets-2.js"></script>
 <script src="assets-3.js"></script>
 <script src="assets-4.js"></script>
+<script src="assets-5.js"></script>
 <script>
 /* text-lite: assets embutidos em bundles base64 (assets-*.js).
    assetURL devolve blob URL dos bytes reais; nada do jogo muda. */
@@ -52,7 +53,7 @@ function assetURL(p){
 let __ccLazyPromise=null;
 function __ccLoadLazy(){
   if(__ccLazyPromise)return __ccLazyPromise;
-  __ccLazyPromise=Promise.all(["assets-5.js", "assets-6.js", "assets-7.js", "assets-8.js", "assets-9.js"].map(src=>new Promise(res=>{
+  __ccLazyPromise=Promise.all(["assets-6.js", "assets-7.js", "assets-8.js", "assets-9.js", "assets-10.js"].map(src=>new Promise(res=>{
     const s=document.createElement('script');s.src=src;
     s.onload=()=>res(true);s.onerror=()=>res(false);
     document.head.appendChild(s);
@@ -176,10 +177,11 @@ function drawSeq(name,frame,x=0,y=0,scale=1,alpha=1,origin=null,flip=false){
   const dy=oy+(e.y-oy)*scale+y;
   ctx.save();ctx.globalAlpha=alpha;
   if(flip){
-    // espelha em torno da origem (ox+x): pin do mapa nas fases 4/5/6/9
-    const X0=ox+x;
+    // espelha em torno do eixo X dado (origem do pin): fases 4/5/6/9.
+    // Corpo e oculos usam o MESMO eixo, senao o oculos descola da cabeca.
+    const X0=typeof flip==='number'?flip:ox+x;
     ctx.translate(X0*2,0);ctx.scale(-1,1);
-    ctx.drawImage(im,(dx+e.w*scale-X0)*2,dy*2,e.w*scale*2,e.h*scale*2);
+    ctx.drawImage(im,(dx-X0)*2,dy*2,e.w*scale*2,e.h*scale*2);
   }else{
     ctx.drawImage(im,dx*2,dy*2,e.w*scale*2,e.h*scale*2);
   }
@@ -654,28 +656,35 @@ function drawMapa(){
   }
   // crentezinho (playerPin) animado como no original (mapaSession 299f):
   // unlockStages entra em gotoAndPlay(fase*30-29): fase 1 cresce 30f
-  // (escala .16->1); fase >1 anda so o ultimo trecho (30f, "walk"
-  // coreano f9-15 / oculos f8-14) ate a fase atual e para em "stand"
+  // (escala .16364->1, posicao exata da timeline); fase >1 anda so o
+  // ultimo trecho (30f) ate a fase atual e para em "stand". O "walk"
+  // e um clip aninhado de 29 frames (coreano 1014 / oculos 1023) que
+  // toca inteiro em loop enquanto anda — nao os 7 frames do pai.
+  // Posicoes finais do pin por fase = matrizes exatas da timeline do
+  // mapaSession (+20,+23.4 da sessao no palco).
+  const PIN_POS=[[136,644.4],[294.05,639.15],[459.15,625.2],[365.3,530.1],
+    [204.6,511.9],[186.5,411.15],[311.05,403.05],[431.1,358.7],[297.1,279.85]];
   const cur=Math.min(9,Math.max(1,mapaPin.level));
   const t=mapaPin.t;
   let px,py,ps=k,walking=false,flipStage=cur;
   if(t<30&&cur===1){
-    [px,py]=STAGE_POS[0];flipStage=1;
-    ps*=0.1636+0.8364*Math.min(1,t/29);
+    const kk=Math.min(1,t/29);flipStage=1;
+    px=131+5*kk;py=632.9+11.5*kk;
+    ps*=0.16364+0.83636*kk;
   }else if(t<30){
     const kk=t/30;
-    const[a,b]=[STAGE_POS[cur-2],STAGE_POS[cur-1]];
+    const[a,b]=[PIN_POS[cur-2],PIN_POS[cur-1]];
     px=a[0]+(b[0]-a[0])*kk;py=a[1]+(b[1]-a[1])*kk;
     walking=true;
   }else{
-    [px,py]=STAGE_POS[cur-1];
+    [px,py]=PIN_POS[cur-1];
   }
   const[cx,cy]=mapXY(px,py);
-  const pinX=cx+2*k,pinY=cy+24*k;
-  const flip=[4,5,6,9].includes(flipStage),sgn=flip?-1:1;
-  const cf=walking?8+(t%7):0,of=walking?7+(t%7):0;
-  drawSeq('coreano',cf,pinX+sgn*22.5*ps,pinY-47*ps,ps,1,[0,0],flip);
-  drawSeq('oculus',of,pinX+sgn*45.45*ps,pinY-79.05*ps,ps,1,[0,0],flip);
+  const pinX=cx,pinY=cy;
+  const flip=[4,5,6,9].includes(flipStage)?pinX:false;
+  const cf=walking?1+(t%29):0,of=cf;
+  drawSeq('coreano',cf,pinX+22.5*ps,pinY-47*ps,ps,1,[0,0],flip);
+  drawSeq('oculus',of,pinX+45.45*ps,pinY-79.05*ps,ps,1,[0,0],flip);
   ctx.save();ctx.fillStyle='#ffb300';ctx.strokeStyle='#7a2d00';ctx.lineWidth=7;
   ctx.font='900 52px ArialBlackCC,Arial';ctx.textAlign='left';
   ctx.strokeText('Menu',24*2,116*2);ctx.fillText('Menu',24*2,116*2);ctx.restore();
