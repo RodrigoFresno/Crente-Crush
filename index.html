@@ -32,6 +32,7 @@ canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 <script src="assets-3.js"></script>
 <script src="assets-4.js"></script>
 <script src="assets-5.js"></script>
+<script src="assets-6.js"></script>
 <script>
 /* text-lite: assets embutidos em bundles base64 (assets-*.js).
    assetURL devolve blob URL dos bytes reais; nada do jogo muda. */
@@ -53,7 +54,7 @@ function assetURL(p){
 let __ccLazyPromise=null;
 function __ccLoadLazy(){
   if(__ccLazyPromise)return __ccLazyPromise;
-  __ccLazyPromise=Promise.all(["assets-6.js", "assets-7.js", "assets-8.js", "assets-9.js", "assets-10.js"].map(src=>new Promise(res=>{
+  __ccLazyPromise=Promise.all(["assets-7.js", "assets-8.js", "assets-9.js", "assets-10.js", "assets-11.js"].map(src=>new Promise(res=>{
     const s=document.createElement('script');s.src=src;
     s.onload=()=>res(true);s.onerror=()=>res(false);
     document.head.appendChild(s);
@@ -145,7 +146,7 @@ const fmt=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 /* ---------- assets ---------- */
 let M=null;const IMG={};
 async function loadImg(src){const url=await __ccAssetURL(src);return new Promise(res=>{if(!url)return res(null);const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=url})}
-const LAZY=new Set(['cleargame','buggy','pastor-gameover','gallery','tela','pagemarker-on','pagemarker-off','second-ending',
+const LAZY=new Set(['cleargame','buggy','pastor-gameover','pastor-cabeca','pastor-comemora-corpo','pastor-abraca-corpo','gallery','tela','pagemarker-on','pagemarker-off','second-ending',
  'pastor-triste','pastor-sorri','pastor-combo','pastor-magnet','pastor-resa','pastor-money','moneyfall',
  'foto-overlay','foto-shutter','foto-changer','foto-spinner','foto-btn-camera','foto-btn-retake',
  'foto-btn-share','foto-btn-save','foto-btn-menu',
@@ -408,7 +409,7 @@ function drawFundo(cx,cy,scale,rotating=true){
     const c=fundoCache.canvas;c.width=W;c.height=H;
     const g2=c.getContext('2d');
     g2.imageSmoothingEnabled=true;g2.imageSmoothingQuality='medium';
-    const g=g2.createRadialGradient(cx,cy,20,cx,cy,750);
+    const g=g2.createRadialGradient(cx,cy,20,cx,cy,920);
     g.addColorStop(0,'#f7ff9e');g.addColorStop(.35,'#d8f53a');g.addColorStop(.7,'#8fd400');g.addColorStop(1,'#5da800');
     g2.fillStyle=g;g2.fillRect(0,0,W,H);
     const im=IMG.fundoBolas;
@@ -421,7 +422,7 @@ function drawFundo(cx,cy,scale,rotating=true){
       }
     }
     const fl=IMG.flare;
-    if(fl){const s=750*scale;g2.save();g2.globalAlpha=.35;
+    if(fl){const s=920*scale;g2.save();g2.globalAlpha=.35;
       g2.drawImage(fl,cx-s/2,cy-s/2,s,s);g2.restore()}
     fundoCache.key=key;
   }
@@ -464,6 +465,10 @@ const HOME_DY=()=>OY+46;
 function homePastorFrame(){
   const t=S.homeT;
   if(t<45)return -1;
+  // boca mexendo enquanto a voz toca: loop do trecho "fala" real
+  // (frames 11..62) ate a voz acabar, depois stand (63)
+  if(S.homeFalaUntil&&t<S.homeFalaUntil)
+    return 11+((t-S.homeFalaStart)%52);
   if(!S.appStarted||S.homeVoice){
     const pf=t-45;               // 0-based: pf11 = fala f12 no home f57
     return Math.min(pf,63);      // 63 = stand f64
@@ -474,25 +479,24 @@ function homePastorFrame(){
 function fireHomeVoice(){
   if(S.appStarted)return;
   S.appStarted=true;S.homeVoice=true;
+  S.homeFalaStart=S.homeT;S.homeFalaUntil=S.homeT+71; // intropastor 2,38s
   if(audioUnlocked)playFx('intropastor');
 }
 function drawHome(){
-  drawFundo(320,H/2,1.35);
+  drawFundo(320,H/2,1.62);
   const f=Math.min(S.homeT,44);
   const d=HOME_DY();
   drawSeq('home',f,0,d);
-  const pf=homePastorFrame();
-  if(pf>=0)drawSeq('pastor-home',pf,348.8,d+301.7,1,1,[0,0]);
   // propagandas fora: subscribe + social/review cobertos pelo próprio fundo (mesma rotação, sem emenda)
   for(const[rx,ry,rw]of[[0,d+702,155],[382,d+748,258]]){
     ctx.save();ctx.beginPath();ctx.rect(rx*2,ry*2,rw*2,(H-ry)*2);ctx.clip();
-    drawFundo(320,H/2,1.35);ctx.restore();
+    drawFundo(320,H/2,1.62);ctx.restore();
   }
   if(S.allUnlocked){
     // EXTRAS desbloqueado: cobre o "termine o jogo para liberar" da arte
     // com o próprio fundo hipnose (mesma rotação, sem faixa nem emenda)
     ctx.save();ctx.beginPath();ctx.rect(162*2,(d+764)*2,232*2,28*2);ctx.clip();
-    drawFundo(320,H/2,1.35);ctx.restore();
+    drawFundo(320,H/2,1.62);ctx.restore();
   }
   if(!S.allUnlocked){
     // EXTRAS trancado apagadinho, como no original (extrasBtn.alpha=0.5):
@@ -500,13 +504,36 @@ function drawHome(){
     // sem quadrado/caixa por cima. Liberado = arte acesa normal.
     const rx=118,ry=d+672,rw=262,rh=72;
     ctx.save();ctx.beginPath();ctx.rect(rx*2,ry*2,rw*2,rh*2);ctx.clip();
-    drawFundo(320,H/2,1.35);ctx.restore();
+    drawFundo(320,H/2,1.62);ctx.restore();
     const him=IMG.home&&IMG.home[Math.min(S.homeT,44)];
     if(him){ctx.save();ctx.globalAlpha=.5;
       ctx.drawImage(him,(rx+290)*2,(ry-d+96.5)*2,rw*2,rh*2,rx*2,ry*2,rw*2,rh*2);
       ctx.restore()}
   }
+  // pastor POR CIMA das coberturas: na v16 a cobertura cortava as pernas
+  // dele na cintura. Pernas completas do sprite real + extensao da calca
+  // (pixels reais esticados) ate atras do botao, tela cheia sem corte.
+  const pf=homePastorFrame();
+  if(pf>=0){
+    drawLegStrip('pastor-home',pf,[.335,.90,.467,.959],
+      186.4+766*.335,d+297.7+502.5*.90,766*(.467-.335),H-64-(d+297.7+502.5*.90));
+    drawSeq('pastor-home',pf,348.8,d+301.7,1,1,[0,0]);
+  }
   drawUnlockBtn();drawNotice();
+}
+/* Extensao de pernas a partir dos pixels reais da calca: recorta a faixa
+   inferior das pernas do proprio sprite e estica ate o rodape. Declarado:
+   o sprite original corta nas coxas/canelas (cobertura do banner); aqui a
+   calca continua com os mesmos pixels, sem redesenho. srcFrac=[x0,y0,x1,y1]
+   em fracao da imagem; destino em coords de design. */
+function drawLegStrip(name,frame,srcFrac,dx,dy,dw,dh){
+  const ims=IMG[name],e=M[name];if(!ims||!e||dh<=0)return;
+  const idx=Math.max(0,Math.min(ims.length-1,Math.floor(frame/(e.step||1))));
+  const im=ims[idx];if(!im)return;
+  const sx=srcFrac[0]*im.width,sy=srcFrac[1]*im.height;
+  const sw=(srcFrac[2]-srcFrac[0])*im.width,sh=(srcFrac[3]-srcFrac[1])*im.height;
+  ctx.save();ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(im,sx,sy,sw,sh,dx*2,dy*2,dw*2,dh*2);ctx.restore();
 }
 // standalone: rodape flush (Preset Rodrigo). Na previa hospedada (iframe),
 // a barra Liquid Glass do Muse cobre o rodape: sobe o botao p/ ficar clicavel.
@@ -553,6 +580,10 @@ function toggleUnlockAll(){
     S.unlockedLevel=9;store.set('currentLevel',9);
     if(S.zeramentos<1){S.zeramentos=1;store.set('zeramentos',1)}
     showNotice('TUTO LIBERADO!');playFx('comemora');
+    // pastor comemora falando: boca no loop da fala real durante a voz
+    // (pastorcomemora 8,13s = 244 frames), nao stand de boca fechada
+    if(S.homeT<56)S.homeT=56;
+    S.homeFalaStart=S.homeT;S.homeFalaUntil=S.homeT+244;
   }else{
     S.unlockedLevel=1;store.set('currentLevel',1);
     S.zeramentos=0;store.set('zeramentos',0);S.candyMode=false;
@@ -566,7 +597,7 @@ function homeBtns(){const d=HOME_DY();return [
   {id:'info',x:8,y:28+d,w:80,h:80},
 ]}
 function drawOptions(){
-  drawFundo(320,H/2,1.35);
+  drawFundo(320,H/2,1.62);
   // arte recortada acima da propaganda de produtos (Compra Canibal fora)
   ctx.save();ctx.beginPath();ctx.rect(0,0,W*2,(OY+468)*2);ctx.clip();
   drawImg('options',0,OY+28);ctx.restore();
@@ -576,7 +607,7 @@ function drawOptions(){
   for(const [k,y] of rows)drawRaw(S[k]?'checkbox-on':'checkbox-off',176,y,54,54);
 }
 function drawExtras(){
-  drawFundo(320,H/2,1.35);
+  drawFundo(320,H/2,1.62);
   drawImg('extras',0,OY-30);
   // tudo desbloqueado: caixas abertas por cima das trancadas
   for(const[id,y]of[['booth-box',156],['candy-box',270],['dingle-box',389],['making-box',507],['comming-box',625]]){
@@ -589,7 +620,7 @@ function drawExtras(){
   drawImg(S.candyMode?'candy-checkbox-on':'checkbox-off',105,322+OY-40);
 }
 function drawCredits(){
-  drawFundo(320,H/2,1.35);
+  drawFundo(320,H/2,1.62);
   drawImg('credits',0,OY-30);
   if(S.buggy)drawSeq('buggy',Math.min(S.frame,117),0,OY-30);
 }
@@ -667,18 +698,22 @@ function drawMapa(){
   const cur=Math.min(9,Math.max(1,mapaPin.level));
   const t=mapaPin.t;
   let px,py,ps=k,walking=false,flipStage=cur;
-  if(t<30&&cur===1){
-    const kk=Math.min(1,t/29);flipStage=1;
+  if(t<45&&cur===1){
+    // fase 1: cresce ANDANDO (pernas no ciclo walk real) ate a fase 1
+    const kk=Math.min(1,t/44);flipStage=1;
     px=131+5*kk;py=632.9+11.5*kk;
     ps*=0.16364+0.83636*kk;
-  }else if(t<30){
-    const kk=t/30;
+    walking=true;
+  }else if(t<60){
+    // ultimo trecho em 60 frames (2s): perceptivel toda entrada
+    const kk=t/60;
     const[a,b]=[PIN_POS[cur-2],PIN_POS[cur-1]];
     px=a[0]+(b[0]-a[0])*kk;py=a[1]+(b[1]-a[1])*kk;
     walking=true;
   }else{
     [px,py]=PIN_POS[cur-1];
   }
+  mapaPin.walking=walking;mapaPin.frame=walking?1+(t%29):0;
   const[cx,cy]=mapXY(px,py);
   const pinX=cx,pinY=cy;
   const flip=[4,5,6,9].includes(flipStage)?pinX:false;
@@ -691,7 +726,7 @@ function drawMapa(){
   drawRaw('video-btn',W-168,58,150,111);
 }
 function drawGallery(){
-  drawFundo(320,H/2,1.35);
+  drawFundo(320,H/2,1.62);
   const page=S.galleryPage;
   // imagens reais da 1.8.5: making=img/artconcepts/f1-7, comming=img/commingsoon/f1-7 (600x600)
   const name='gallery-'+(S.galleryType==='comming'?'comming':'making')+'-'+(page+1);
@@ -854,7 +889,7 @@ function activateSpecial(type){
      (resa nao limpar specialActivate; chuva 1x por fase). Especial novo
      encerra o anterior limpo e funciona toda vez, na duracao original. */
   endSpecial();
-  G.specialOn=true;G.specialType=type;
+  G.specialOn=true;G.specialType=type;G.voiceUntil=S.t+97;G.comboVoiced=false;
   if(type===0){G.moneySpawned=0;loadGroup('moneyfall');pastorState('money');playFx('especial')}
   if(type===1){G.mult=2;pastorState('resa');playFx('especial')}
   if(type===2){pastorState('magnet');G.coinT=0;G.coinGap=1;playFx('especial')}
@@ -878,6 +913,7 @@ function levelClear(){
   if(S.currentLevel>=9){
     S.zeramentos++;store.set('zeramentos',S.zeramentos);
     store.set('currentLevel',1);S.unlockedLevel=1;
+    S.currentLevel=1;S.firstPlay=false;
     openAlert('gameClear');
     if(S.candyMode&&!store.get('dingle',false)){store.set('dingle',true);medalAlert('dingle')}
   }else{
@@ -971,7 +1007,7 @@ function tickGame(){
   G.pastorT++;
   const st=PASTOR_STATES[G.pastor];
   if(st){
-    if(G.pastor==='combo'&&G.pastorT===2)playFx('especial'); // f3
+    if(G.pastor==='combo'&&G.pastorT===2&&!G.comboVoiced){G.comboVoiced=true;G.voiceUntil=S.t+97;playFx('especial')} // f3
     if(G.pastorT===66&&(G.pastor==='magnet'||G.pastor==='combo')){
       // f67: magnet/combo desligam o especial (powerMove some)
       if((G.pastor==='magnet'&&G.specialType===2)||
@@ -980,14 +1016,17 @@ function tickGame(){
     if(G.pastor==='resa'&&G.pastorT>=219){ // f220: mult volta a 1
       endSpecial();pastorState('stand');
     }else if(G.pastorT>=st.frames){
-      // chuva de dinheiro: pastor segue na animacao money enquanto cai
-      if(G.pastor==='money'&&G.moneyFalls.length)pastorState('money');
+      // boca mexendo ate a voz do especial acabar: combo/magnet/money
+      // repetem o clip real (money tambem enquanto a chuva cai)
+      if(['combo','magnet','money'].includes(G.pastor)&&
+         (S.t<(G.voiceUntil||0)||(G.pastor==='money'&&G.moneyFalls.length)))
+        pastorState(G.pastor);
       else pastorState('stand');
     }
   }
 }
 function drawGame(){
-  drawFundo(320,H/2,1.4);
+  drawFundo(320,H/2,1.55);
   ctx.save();
   if(G.shake>0)ctx.translate((Math.random()*G.shake-G.shake/2)*2,(Math.random()*G.shake-G.shake/2)*2);
   // HUD no topo (abaixo do relógio) e tabuleiro ancorado embaixo
@@ -1007,14 +1046,18 @@ function drawGame(){
     const sc=Math.min(54/e.w,54/e.h,1.15),w=e.w*sc,h=e.h*sc;
     drawRaw(im,BOARD_X+p.x+(60-w)/2,boardY()+p.y+(60-h)/2,w,h);
   }
-  if(G.sel){const[r,c]=G.sel;drawSeq('flashing',Math.floor(S.frame/3)%5,BOARD_X+c*CELL,boardY()+r*CELL)}
+  if(G.sel){const[r,c]=G.sel;drawSeq('flashing',S.frame%5,BOARD_X+c*CELL,boardY()+r*CELL)}
   for(const f of G.fx){const e=M.quebra;const im=IMG.quebra[Math.min(9,f.t)];
     if(im)drawRaw(im,f.x-8,f.y-14,e.w*.72,e.h*.72)}
   // pastor: stand da arte original ou filho completo na matriz original
   // (avatar em 440.05,503.1 escala 1.2245, ancorado ao tabuleiro)
   const dy=boardY()-177.65;
+  // pernas completas ate o rodape (calca real esticada, atras do pastor):
+  // o sprite original corta nas coxas e flutuava no verde da tela cheia
+  drawLegStrip('pastor',0,[.537,.88,.646,.953],
+    162+687*.537,543+(H-1385)+677*.88,687*(.646-.537),H-(543+(H-1385)+677*.88));
   if(G.pastor==='stand'||!PASTOR_STATES[G.pastor]){
-    drawSeq('pastor',Math.floor(G.pastorT/2)%7,42,H-1062,1.16,1,[440.1,503.1]);
+    drawSeq('pastor',G.pastorT%7,42,H-1062,1.16,1,[440.1,503.1]);
   }else{
     const st=PASTOR_STATES[G.pastor];
     const avatar=[1.2245,0,0,1.2245,440.05,503.1+dy];
@@ -1055,18 +1098,65 @@ function drawGame(){
 }
 /* ---------- alerts / medalhas ---------- */
 const ALERT_FRAMES={gameover:0,stageClear:14,gameClear:29,pause:59};
+/* Boca do pastor nos alerts, nas matrizes exatas do SWF:
+   - stageClear: comemora (675) entra subindo na arte; depois corpo real
+     (497, pernas estendidas) + cabeca que fala (664, trecho 1..229)
+     por cima do pastor assado, boca mexendo durante pastorcomemora.
+   - gameClear: cabeca no trecho "final" (664 f263..457) sobre o corpo
+     assado, durante pastorpremios; abraca no fim (f190).
+   - gameover: pastorGameOver (464) completo 255f na posicao exata
+     (v16: step6 + t/2 = boca congelada + pastor pequeno duplicado). */
+function drawComemora(mat,headFrame,bodyName){
+  drawSeqMat(bodyName||'pastor-comemora-corpo',0,matMul(mat,[1,0,0,1,0,9.35]));
+  drawSeqMat('pastor-cabeca',headFrame,
+    matMul(mat,[0.728,0,0,0.728,-16.55,-142.55]));
+}
 function drawAlert(){
   const a=S.alert;if(!a)return;
-  ctx.save();ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,W*2,H*2);ctx.restore();
+  ctx.save();ctx.fillStyle='rgba(0,0,0,.9)';ctx.fillRect(0,0,W*2,H*2);ctx.restore();
   if(a.type==='gameClear'){
     // so o cleargame: o frame de alerts duplicava o CONGRATULATIONS cortado
     drawSeq('cleargame',Math.min(209,a.t),0,OY-60);
+    if(a.t>=11){
+      const ht=a.t-11; // f12: pastor gotoAndStop final + voz premios
+      const head=ht<=194?262+ht:400+((ht-195)%57); // final + rabo da voz
+      const mat0=matMul([1,0,0,1,0,OY-60],
+        matMul([1,0,0,1,-22.05,52.15],
+          [1.256,0.326,-0.326,1.256,337.4,580.25]));
+      // escala p/ cobrir o pastor assado na arte (sem bracos duplos)
+      const mat=matMul([1.22,0,0,1.22,-74,-172],mat0);
+      if(a.t>=190)drawComemora(mat,229,'pastor-abraca-corpo');
+      else drawComemora(mat,head);
+    }
     return;
   }
   const base=ALERT_FRAMES[a.type]||0;
-  const f=base+Math.min(13,Math.floor(a.t/2));
+  if(a.type==='stageClear'){
+    drawSeq('alerts',base+Math.min(14,a.t),0,H/2-480,1,1,[320,480]);
+    if(a.t>=14){
+      const ht=a.t-3; // cabeca entra no f4 do stageClearMc
+      const head=ht<=228?ht:170+((ht-229)%59); // 1..229 + rabo da voz
+      const mat0=matMul([1,0,0,1,-2,H/2-482],
+        matMul([1,0,0,1,-109.55,178.35],
+          [0.967,0.251,-0.251,0.967,413.8,632.3]));
+      const mat=matMul([1.3,0,0,1.3,-91,-306],mat0);
+      drawComemora(mat,head);
+    }
+    return;
+  }
+  if(a.type==='gameover'){
+    drawSeq('alerts',Math.min(13,a.t),0,H/2-480,1,1,[320,480]);
+    if(a.t>=5){
+      const xs=[-435.2,-314.2,-207.45,-114.95,-36.7,27.35,77.15,112.75,134.1,141.15];
+      const x=xs[Math.min(9,a.t-5)];
+      const mat=matMul([1,0,0,1,-2,H/2-482],
+        matMul([1,0,0,1,-14.85,115.75],[1.822,0,0,1.822,x,689.95]));
+      drawSeqMat('pastor-gameover',Math.min(254,a.t-5),mat);
+    }
+    return;
+  }
+  const f=base+Math.min(13,a.t);
   drawSeq('alerts',f,0,H/2-480,1,1,[320,480]);
-  if(a.type==='gameover')drawSeq('pastor-gameover',Math.floor(a.t/2),60,H-330,.5);
 }
 function drawMedal(){
   if(!S.medal&&S.medalQueue.length)S.medal={type:S.medalQueue.shift(),t:0};
@@ -1144,7 +1234,7 @@ function drawDonation(g,ox,oy,scale){
   g.restore();
 }
 function drawFoto(){
-  drawFundo(320,H/2,1.4);
+  drawFundo(320,H/2,1.55);
   const y=OY;
   ctx.save();ctx.beginPath();ctx.rect(0,y*2,W*2,742*2);ctx.clip();
   ctx.fillStyle='#000';ctx.fillRect(0,y*2,W*2,742*2);
@@ -1436,10 +1526,10 @@ function tick(){
   }
   if(S.alert){
     const a=S.alert;a.t++;
-    if(a.type==='stageClear'&&a.t===24)playFx('comemora');
-    if(a.type==='gameover'&&a.t===40)playFx('consola');
+    if(a.type==='stageClear'&&a.t===11)playFx('comemora'); // stageClearMc f12
+    if(a.type==='gameover'&&a.t===44)playFx('consola'); // pastorGameOver f40 (+5 da entrada)
     if(a.type==='gameClear'){
-      if(a.t===12)playFx('premios');
+      if(a.t===11)playFx('premios'); // clearGameMc f12
       if(a.t>210&&!a.ended){a.ended=true;fotoFrom='home';goto('foto');closeAlert();startFoto()}
     }
   }
